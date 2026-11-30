@@ -9,6 +9,7 @@ description = "Learning project: a TCP connect port scanner and a small port-sca
 readme = "README.md"
 requires-python = ">=3.11"
 dependencies = [
+    "python-dotenv>=1.0",
     "scapy>=2.5",
 ]
 
