@@ -38,3 +38,15 @@ jobs:
           cache: pip
       - run: python -m pip install -e ".[dev]"
       - run: pytest
+
+  docker:
+    name: Docker image & IDS smoke test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - run: docker build --tag portscan-ids:ci .
+      - run: docker run --rm portscan-ids:ci --version
+      - name: Scan loopback inside an isolated container
+        run: docker run --rm --network none portscan-ids:ci scan 127.0.0.1 --ports 1-200 --format json
+      - name: IDS detects a scan (end-to-end)
+        run: bash scripts/docker-smoke-test.sh portscan-ids:ci
