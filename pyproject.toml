@@ -8,6 +8,23 @@ dynamic = ["version"]
 description = "Learning project: a TCP connect port scanner and a small port-scan intrusion detection system."
 readme = "README.md"
 requires-python = ">=3.11"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "shmerwin" }]
+keywords = ["security", "port-scanner", "ids", "intrusion-detection", "scapy", "asyncio"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Environment :: Console",
+    "Intended Audience :: Education",
+    "Operating System :: POSIX :: Linux",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Security",
+    "Topic :: System :: Networking :: Monitoring",
+    "Typing :: Typed",
+]
 dependencies = [
     "python-dotenv>=1.0",
     "scapy>=2.5",
@@ -19,6 +36,10 @@ dev = [
     "pytest>=8",
     "ruff>=0.6",
 ]
+
+[project.urls]
+Repository = "https://github.com/shmerwin/portscan-ids-python"
+Issues = "https://github.com/shmerwin/portscan-ids-python/issues"
 
 [project.scripts]
 portscan-ids = "portscan_ids.cli:main"
