@@ -1,0 +1,22 @@
+# Runs the IDS on the Docker host's network (Linux hosts only).
+#   cp .env.example .env   # then adjust interface, thresholds and alert channels
+#   docker compose up --build
+services:
+  monitor:
+    build: .
+    image: portscan-ids
+    command: ["monitor"]
+    # host networking: the IDS must see the host's interfaces, not a container bridge
+    network_mode: host
+    # raw sockets need root inside the container, but every capability except
+    # NET_RAW is dropped (add NET_ADMIN only if PSIDS_PROMISCUOUS=true)
+    user: "0"
+    cap_drop: [ALL]
+    cap_add: [NET_RAW]
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    env_file:
+      - path: .env
+        required: false
+    restart: unless-stopped
