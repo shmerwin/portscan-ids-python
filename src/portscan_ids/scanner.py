@@ -228,12 +228,17 @@ async def scan_host(
 
 
 def resolve(target: str) -> str:
-    """Resolve a host name once, so DNS is not queried for every single port."""
+    """Resolve a host name once, so DNS is not queried for every single port.
+
+    IPv4 is preferred when a name has both address families: many local services only
+    listen on 127.0.0.1, while "localhost" often resolves to ::1 first.
+    """
     try:
         infos = socket.getaddrinfo(target, None, type=socket.SOCK_STREAM)
     except socket.gaierror as exc:
         raise ValueError(f"cannot resolve host {target!r}: {exc}") from exc
-    return str(infos[0][4][0])
+    ipv4 = [info for info in infos if info[0] == socket.AF_INET]
+    return str((ipv4 or infos)[0][4][0])
 
 
 def run_scan(
