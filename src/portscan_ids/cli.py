@@ -4,15 +4,40 @@ from __future__ import annotations
 
 import argparse
 import logging
-import time
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
+from pathlib import Path
 
-from portscan_ids import __version__, ids, scanner
+from portscan_ids import __version__, ids, output, scanner
 from portscan_ids.logging_config import setup_logging, verbosity_to_level
 
 logger = logging.getLogger("portscan_ids")
 
 AUTHORIZATION_NOTICE = "Only scan systems you own or are explicitly authorized to test."
+MAX_CONCURRENCY = 1000
+
+
+def _port_spec(value: str) -> list[int]:
+    try:
+        return scanner.parse_ports(value)
+    except ValueError as exc:
+        raise argparse.ArgumentTypeError(str(exc)) from None
+
+
+def _positive_float(value: str) -> float:
+    number = float(value)
+    if number <= 0:
+        raise argparse.ArgumentTypeError("must be greater than 0")
+    return number
+
+
+def _int_between(low: int, high: int) -> Callable[[str], int]:
+    def check(value: str) -> int:
+        number = int(value)
+        if not low <= number <= high:
+            raise argparse.ArgumentTypeError(f"must be between {low} and {high}")
+        return number
+
+    return check
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -27,11 +52,44 @@ def build_parser() -> argparse.ArgumentParser:
     subparsers = parser.add_subparsers(dest="command", required=True)
 
     scan = subparsers.add_parser(
-        "scan", help="scan a host for open TCP ports", epilog=AUTHORIZATION_NOTICE
+        "scan",
+        help="scan a host for open TCP ports (TCP connect scan)",
+        description="Scan a host for open TCP ports using a full TCP connect.",
+        epilog=AUTHORIZATION_NOTICE,
     )
-    scan.add_argument("-H", "--host", required=True, help="target host, e.g. 127.0.0.1")
-    scan.add_argument("-s", "--start", type=int, required=True, help="first port, e.g. 20")
-    scan.add_argument("-e", "--end", type=int, required=True, help="last port, e.g. 100")
+    scan.add_argument("target", help="host name or IP address, e.g. 127.0.0.1")
+    scan.add_argument(
+        "-p",
+        "--ports",
+        type=_port_spec,
+        default=scanner.parse_ports(scanner.DEFAULT_PORTS),
+        metavar="SPEC",
+        help=f"ports to scan, e.g. '22,80,8000-8100' (default: {scanner.DEFAULT_PORTS})",
+    )
+    scan.add_argument(
+        "-t",
+        "--timeout",
+        type=_positive_float,
+        default=1.0,
+        help="connect timeout per port in seconds (default: 1.0)",
+    )
+    scan.add_argument(
+        "-c",
+        "--concurrency",
+        type=_int_between(1, MAX_CONCURRENCY),
+        default=200,
+        help=f"parallel connections, 1-{MAX_CONCURRENCY} (default: 200)",
+    )
+    scan.add_argument(
+        "--no-banner", action="store_true", help="do not read service banners from open ports"
+    )
+    scan.add_argument(
+        "-f", "--format", choices=["table", "json"], default="table", help="output format"
+    )
+    scan.add_argument(
+        "-a", "--all", action="store_true", help="also list closed and filtered ports"
+    )
+    scan.add_argument("-o", "--output", type=Path, help="write the report to a file")
     scan.set_defaults(handler=cmd_scan)
 
     monitor = subparsers.add_parser("monitor", help="watch an interface for port scans")
@@ -43,14 +101,28 @@ def build_parser() -> argparse.ArgumentParser:
 
 def cmd_scan(args: argparse.Namespace) -> int:
     logger.warning(AUTHORIZATION_NOTICE)
-    started = time.perf_counter()
-    results = scanner.scan_range(args.host, args.start, args.end)
-    duration = time.perf_counter() - started
+    try:
+        report = scanner.run_scan(
+            args.target,
+            args.ports,
+            timeout=args.timeout,
+            concurrency=args.concurrency,
+            grab_banner=not args.no_banner,
+        )
+    except ValueError as exc:
+        logger.error("%s", exc)
+        return 2
 
-    print("Port   Status")
-    for port, status in results:
-        print(f"{port:<6} {status}")
-    logger.info("Finished in %.2f seconds", duration)
+    if args.format == "json":
+        text = output.format_json(report, include_closed=args.all)
+    else:
+        text = output.format_table(report, include_closed=args.all)
+
+    if args.output:
+        args.output.write_text(text + "\n", encoding="utf-8")
+        logger.info("Report written to %s", args.output)
+    else:
+        print(text)
     return 0
 
 
