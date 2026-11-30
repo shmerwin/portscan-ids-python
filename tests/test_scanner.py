@@ -152,6 +152,15 @@ def test_scan_host_returns_sorted_results(monkeypatch: pytest.MonkeyPatch) -> No
     ]
 
 
+def test_resolve_prefers_ipv4(monkeypatch: pytest.MonkeyPatch) -> None:
+    v6 = (scanner.socket.AF_INET6, scanner.socket.SOCK_STREAM, 6, "", ("::1", 0, 0, 0))
+    v4 = (scanner.socket.AF_INET, scanner.socket.SOCK_STREAM, 6, "", ("127.0.0.1", 0))
+    monkeypatch.setattr(scanner.socket, "getaddrinfo", lambda *a, **k: [v6, v4])
+    assert scanner.resolve("localhost") == "127.0.0.1"
+    monkeypatch.setattr(scanner.socket, "getaddrinfo", lambda *a, **k: [v6])
+    assert scanner.resolve("ip6-only.example") == "::1"
+
+
 def test_resolve_unknown_host() -> None:
     with pytest.raises(ValueError, match="cannot resolve"):
         scanner.resolve("does-not-exist.invalid")
